@@ -1,0 +1,27 @@
+{
+  "name": "dsh-feishu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "飞书长连接 → DeepSeek Harness (dsh headless) 桥：在手机飞书里发消息，让电脑干活；带本地配置面板与多机器人支持",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Clement-L/DSH-FEISHU.git"
+  },
+  "main": "bot.mjs",
+  "scripts": {
+    "start": "node bot.mjs",
+    "panel": "node panel.mjs",
+    "check": "node bot.mjs --check",
+    "list": "node bot.mjs --list",
+    "start:all": "node bot.mjs --start-all",
+    "stop:all": "node bot.mjs --stop-all",
+    "dry": "node bot.mjs --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.73.3"
+  }
+}
