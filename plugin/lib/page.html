@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞书机器人</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1b1f; --dim:#6b6b74; --line:#e3e3e8; --bg:#fff; --card:#fafafb; --rail:#f4f4f6; --ok:#0a7d43; --bad:#b3261e; --accent:#2f6fed; --hover:#ececf0; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8e8ea; --dim:#9a9aa2; --line:#2c2c33; --bg:#16161a; --card:#1d1d22; --rail:#1a1a1f; --accent:#6f9bff; --hover:#26262d; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--fg); }
+  .app { display:grid; grid-template-columns:230px minmax(0,1fr); height:100%; }
+
+  .rail { background:var(--rail); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .rail-head { padding:14px 16px 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); display:flex; justify-content:space-between; align-items:center; }
+  .rail-list { flex:1; overflow:auto; padding:0 8px 8px; }
+  .bot { display:flex; gap:8px; align-items:center; padding:9px 10px; border-radius:8px; cursor:pointer; border:1px solid transparent; }
+  .bot:hover { background:var(--hover); }
+  .bot.active { background:var(--bg); border-color:var(--line); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); flex:0 0 auto; }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--bad); } .dot.pending { background:#c98a00; }
+  .bot-name { font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bot-sub { font-size:11px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rail-foot { padding:8px; border-top:1px solid var(--line); }
+
+  .main { overflow:auto; padding:18px 22px 28px; min-width:0; }
+  h1 { font-size:16px; margin:0 0 2px; display:flex; align-items:center; gap:8px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:14px; }
+  .pills { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .pill { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:4px 10px; font-size:12px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; background:var(--card); }
+  label { display:block; font-size:12px; color:var(--dim); margin:10px 0 4px; }
+  input[type=text], input[type=password], input[type=number], select { width:100%; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font:inherit; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; align-items:center; }
+  button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); border-color:var(--bad); }
+  button.block { width:100%; }
+  button:disabled { opacity:.5; cursor:default; }
+  .note { margin-top:10px; font-size:13px; min-height:20px; }
+  .dim { color:var(--dim); } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td,th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  code,pre { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; max-height:260px; white-space:pre-wrap; margin:0; }
+  .empty { padding:40px 20px; color:var(--dim); text-align:center; }
+  .create { border:1px dashed var(--line); border-radius:10px; padding:12px; margin:8px; display:none; background:var(--bg); }
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="rail-head"><span>机器人</span><span id="count" class="dim"></span></div>
+    <div class="rail-list" id="botList"></div>
+    <div class="create" id="createBox">
+      <label style="margin-top:0">名字</label><input id="newName" type="text" placeholder="work">
+      <label>App ID</label><input id="newAppId" type="text" placeholder="cli_xxxxxxxx">
+      <label>App Secret</label><input id="newSecret" type="password" placeholder="********">
+      <label>工作目录</label><input id="newWorkdir" type="text" placeholder="E:\buyu">
+      <label>私聊白名单</label><input id="newDmAllow" type="text" placeholder="ou_xxx">
+      <div class="actions"><button class="primary block" id="createBot">创建</button></div>
+      <div class="actions"><button class="block" id="cancelCreate">取消</button></div>
+    </div>
+    <div class="rail-foot">
+      <button class="block" id="toggleCreate">＋ 新建机器人</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="detail"></div>
+  </main>
+</div>
+
+<template id="detailTpl">
+  <h1><span id="dName"></span><span class="pill" id="dState"></span></h1>
+  <div class="sub" id="dSub"></div>
+
+  <div class="pills" id="dPills"></div>
+
+  <div class="card">
+    <h2>配置</h2>
+    <div class="row">
+      <div><label>App ID</label><input id="appId" type="text" placeholder="cli_xxxxxxxx"></div>
+      <div><label>App Secret（留空表示不改）</label><input id="appSecret" type="password" placeholder="********"></div>
+    </div>
+    <div class="row">
+      <div><label>域名</label>
+        <select id="domain">
+          <option value="open.feishu.cn">飞书（open.feishu.cn）</option>
+          <option value="open.larksuite.com">Lark 国际版（open.larksuite.com）</option>
+        </select>
+      </div>
+      <div><label>沙箱模式</label>
+        <select id="permissionMode">
+          <option value="danger-full-access">danger-full-access（能跑命令）</option>
+          <option value="workspace-write">workspace-write（只能读写文件）</option>
+          <option value="read-only">read-only</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>工作目录</label><input id="workdir" type="text" placeholder="E:\buyu"></div>
+      <div><label>单轮超时（毫秒）</label><input id="turnTimeoutMs" type="number" min="1000" step="1000"></div>
+    </div>
+    <label>私聊白名单（open_id，逗号或换行分隔）</label>
+    <input id="dmAllow" type="text" placeholder="ou_xxx, ou_yyy">
+    <label>群聊白名单（chat_id）</label>
+    <input id="groupAllow" type="text" placeholder="oc_xxx">
+    <div class="row">
+      <div><label>「收到」延迟（毫秒）</label><input id="ackDelayMs" type="number" min="0" step="100"></div>
+      <div><label>进度提示间隔（毫秒）</label><input id="progressIntervalMs" type="number" min="0" step="1000"></div>
+    </div>
+    <div class="row">
+      <div><label>单条上限（字符）</label><input id="maxChars" type="number" min="200" step="100"></div>
+      <div><label>代理</label><input id="proxy" type="text" placeholder="http://127.0.0.1:7897"></div>
+    </div>
+    <label><input id="enabled" type="checkbox" style="width:auto;margin-right:6px">启用长连接</label>
+    <div class="actions">
+      <button class="primary" id="save">保存并重载</button>
+      <button id="check">测凭据</button>
+      <button id="reconnect">重连</button>
+      <button id="deleteBot" class="danger">删除</button>
+      <span class="dim" id="configPath" style="font-size:12px"></span>
+    </div>
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="card">
+    <h2>会话映射（chat_id → session）</h2>
+    <table><thead><tr><th>chat_id</th><th>session</th><th>目录</th></tr></thead><tbody id="chats"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>最近日志</h2>
+    <pre id="logs">…</pre>
+  </div>
+</template>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+const note = (text, kind) => { $('note').innerHTML = '<span class="' + (kind || 'dim') + '">' + esc(text) + '</span>' }
+
+let state = { bots: [] }
+let current = ''
+let mounted = false
+
+async function api(path, body) {
+  const res = await fetch('/feishu' + path, body === undefined ? { cache: 'no-store' } : {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return res.json()
+}
+
+const botOf = (name) => (state.bots || []).find((b) => b.botName === name)
+const statusOf = (bot) => bot?.status || {}
+
+function mountDetail() {
+  if (mounted) return
+  const tpl = document.getElementById('detailTpl')
+  $('detail').appendChild(tpl.content.cloneNode(true))
+  mounted = true
+  bindDetail()
+}
+
+function renderRail() {
+  $('count').textContent = String((state.bots || []).length)
+  $('botList').innerHTML = (state.bots || []).map((bot) => {
+    const s = statusOf(bot)
+    const cls = bot.loaded === false ? 'pending' : s.connected ? 'on' : 'off'
+    const sub = bot.loaded === false ? '未加载' : s.connected ? '在线' : '离线'
+    return '<div class="bot' + (bot.botName === current ? ' active' : '') + '" data-bot="' + esc(bot.botName) + '">' +
+      '<span class="dot ' + cls + '"></span>' +
+      '<div style="min-width:0"><div class="bot-name">' + esc(bot.botName) + '</div><div class="bot-sub">' + sub + '</div></div>' +
+      '</div>'
+  }).join('')
+  for (const el of $('botList').querySelectorAll('.bot')) {
+    el.onclick = () => { current = el.dataset.bot; renderRail(); renderDetail() }
+  }
+}
+
+function fillForm(bot) {
+  const c = bot?.config || {}
+  $('appId').value = c.appId || ''
+  $('appSecret').value = ''
+  $('domain').value = c.domain === 'open.larksuite.com' ? 'open.larksuite.com' : 'open.feishu.cn'
+  $('workdir').value = c.workdir || ''
+  $('permissionMode').value = c.permissionMode || 'danger-full-access'
+  $('turnTimeoutMs').value = c.turnTimeoutMs ?? 3600000
+  $('dmAllow').value = (c.dmAllow || []).join(', ')
+  $('groupAllow').value = (c.groupAllow || []).join(', ')
+  $('ackDelayMs').value = c.ackDelayMs ?? 2500
+  $('progressIntervalMs').value = c.progressIntervalMs ?? 8000
+  $('maxChars').value = c.maxChars ?? 3500
+  $('proxy').value = c.proxy || ''
+  $('enabled').checked = c.enabled !== false
+}
+
+function renderDetail() {
+  const bot = botOf(current)
+  if (!bot) {
+    $('detail').innerHTML = '<div class="empty">还没有机器人。点左下角「＋ 新建机器人」，或者等宿主加载 profile 里的配置行。</div>'
+    mounted = false
+    return
+  }
+  mountDetail()
+  const s = statusOf(bot)
+  const c = bot.config || {}
+  $('dName').textContent = bot.botName
+  $('dState').textContent = bot.loaded === false ? '未加载' : s.connected ? '已连接' : '未连接'
+  $('dState').className = 'pill ' + (bot.loaded === false ? 'dim' : s.connected ? 'ok' : 'bad')
+  $('dSub').textContent = (c.appId || '(未设置)') + ' · ' + (c.domain || '') + ' · ' + (c.workdir || '宿主当前目录')
+  $('dPills').innerHTML = [
+    '模型 ' + (s.model || '-'),
+    '沙箱 ' + (s.permissionMode || c.permissionMode || '-'),
+    '白名单 ' + (s.dmAllowCount ?? (c.dmAllow || []).length) + ' 人 / ' + (s.groupAllowCount ?? (c.groupAllow || []).length) + ' 群',
+    s.lastTurnAt ? '最近一轮 ' + s.lastTurnAt : '还没跑过',
+  ].map((t) => '<span class="pill">' + esc(t) + '</span>').join('') +
+    (s.lastError ? '<span class="pill bad">' + esc(s.lastError) + '</span>' : '')
+
+  $('configPath').textContent = state.configPath || ''
+  $('deleteBot').disabled = current === 'default'
+  fillForm(bot)
+
+  const chats = bot.chats || []
+  $('chats').innerHTML = chats.map((row) => '<tr><td><code>' + esc(row.chatId) + '</code></td><td><code>' + esc(row.sessionId || '—') + '</code></td><td class="dim">' + esc(row.cwd || '') + '</td></tr>').join('')
+    || '<tr><td colspan="3" class="dim">还没有会话，去飞书发一条消息试试</td></tr>'
+  $('logs').textContent = (bot.logs || []).join('\n') || '(暂无)'
+}
+
+function formValues() {
+  const values = {
+    appId: $('appId').value.trim(),
+    domain: $('domain').value,
+    workdir: $('workdir').value.trim(),
+    permissionMode: $('permissionMode').value,
+    turnTimeoutMs: Number($('turnTimeoutMs').value),
+    dmAllow: $('dmAllow').value,
+    groupAllow: $('groupAllow').value,
+    ackDelayMs: Number($('ackDelayMs').value),
+    progressIntervalMs: Number($('progressIntervalMs').value),
+    maxChars: Number($('maxChars').value),
+    proxy: $('proxy').value.trim(),
+    enabled: $('enabled').checked,
+  }
+  const secret = $('appSecret').value.trim()
+  if (secret) values.appSecret = secret
+  return values
+}
+
+function bindDetail() {
+  $('save').onclick = async () => {
+    $('save').disabled = true
+    try {
+      const r = await api('/api/config', { botName: current, ...formValues() })
+      if (r.ok) { note('已保存，宿主正在热重载这一行', 'ok'); setTimeout(() => refresh(), 3500) }
+      else note('保存失败：' + (r.error || '未知错误'), 'bad')
+    } catch (e) { note('保存失败：' + e.message, 'bad') }
+    finally { $('save').disabled = false }
+  }
+
+  $('check').onclick = async () => {
+    note('正在验证凭据…')
+    try {
+      const r = await api('/api/check', { botName: current, ...formValues() })
+      note(r.ok ? '凭据有效：' + (r.message || '') : '凭据无效：' + (r.error || ''), r.ok ? 'ok' : 'bad')
+    } catch (e) { note('自检失败：' + e.message, 'bad') }
+  }
+
+  $('reconnect').onclick = async () => {
+    note('正在重连…')
+    try {
+      const r = await api('/api/reconnect', { botName: current })
+      note(r.ok ? '已重建长连接' : '重连失败：' + (r.error || ''), r.ok ? 'ok' : 'bad')
+      setTimeout(() => refresh(), 1500)
+    } catch (e) { note('重连失败：' + e.message, 'bad') }
+  }
+
+  $('deleteBot').onclick = async () => {
+    if (!confirm('删除机器人 ' + current + '？会从 profile 里删掉这一行（配置先备份）。')) return
+    try {
+      const r = await api('/api/bots/delete', { botName: current })
+      if (r.ok) {
+        note('已从 profile 删除 ' + r.botName + '；下一次重载后这个实例就会停', 'ok')
+        current = ''
+        setTimeout(() => refresh(), 3000)
+      } else note('删除失败：' + (r.error || ''), 'bad')
+    } catch (e) { note('删除失败：' + e.message, 'bad') }
+  }
+}
+
+$('toggleCreate').onclick = () => {
+  const box = $('createBox')
+  box.style.display = box.style.display === 'block' ? 'none' : 'block'
+}
+$('cancelCreate').onclick = () => { $('createBox').style.display = 'none' }
+
+$('createBot').onclick = async () => {
+  $('createBot').disabled = true
+  try {
+    const r = await api('/api/bots/create', {
+      botName: $('newName').value.trim(),
+      appId: $('newAppId').value.trim(),
+      appSecret: $('newSecret').value.trim(),
+      workdir: $('newWorkdir').value.trim(),
+      dmAllow: $('newDmAllow').value,
+    })
+    if (r.ok) {
+      $('createBox').style.display = 'none'
+      $('newName').value = ''
+      $('newAppId').value = ''
+      $('newSecret').value = ''
+      current = r.botName
+      await refresh()
+      note('已写入 profile，宿主几秒内会自动加载这一行。', 'ok')
+    } else note('创建失败：' + (r.error || ''), 'bad')
+  } catch (e) { note('创建失败：' + e.message, 'bad') }
+  finally { $('createBot').disabled = false }
+}
+
+async function refresh() {
+  try {
+    state = await api('/api/state')
+    if (!current || !botOf(current)) current = (state.bots[0] || {}).botName || ''
+    renderRail()
+    renderDetail()
+  } catch (e) {
+    $('detail').innerHTML = '<div class="empty bad">读取状态失败：' + esc(e.message) + '</div>'
+  }
+}
+
+refresh()
+setInterval(() => refresh(), 5000)
+</script>
+</html>

@@ -1,0 +1,58 @@
+# @local/dsh-feishu 的 bundle patch：把飞书桥作为一行插入 profile。
+#
+# 一行 = 一个机器人 = 一个飞书应用。要跑多个机器人就再加 insert 项
+# （注意必须是 insert 列表项，顶层裸 `- id:` 会被 loader 当成"找不到目标"忽略）：
+#
+#   - insert:
+#       - id: feishu-bridge-work
+#         name: '@local/dsh-feishu'
+#         config:
+#           botName: work
+#           appId: 'cli_xxx'
+#
+# 行 id 必须和 botName 对应：default → feishu-bridge，其余 → feishu-bridge-<botName>。
+# 配置页（/feishu）就是按这个规则增删行的。
+#
+# 这是"常驻服务"型插件：随 DSH 宿主启动，长连接一旦建立就一直挂着，
+# 消息进来后复用宿主里的 agent 服务，不再 spawn 子进程。
+
+- insert:
+    - id: feishu-bridge
+      name: '@local/dsh-feishu'
+      config:
+        # 机器人名字；决定行 id 与各自的存储目录
+        botName: default
+        # 飞书自建应用凭据；留空则回落到环境变量 LARK_APP_ID / LARK_APP_SECRET
+        appId: ''
+        appSecret: ''
+        # 国内飞书 open.feishu.cn；Lark 国际版 open.larksuite.com
+        domain: open.feishu.cn
+        # 私聊白名单（open_id）。空数组 = 谁都能触发，会先回对方自己的 open_id
+        dmAllow: []
+        # 群聊白名单（chat_id）
+        groupAllow: []
+        # 新会话默认工作目录；留空 = 宿主进程的当前目录
+        workdir: ''
+        # 这个桥建的 agent 用的权限预设（桌面会话不受影响）
+        permissionMode: danger-full-access
+        # 单轮最长运行时间（毫秒），到点 cancel
+        turnTimeoutMs: 3600000
+        # 超过这么久没回就先发一条「收到」（毫秒）
+        ackDelayMs: 2500
+        # 进度提示的最小间隔（毫秒）
+        progressIntervalMs: 8000
+        # 单条消息上限，超过自动分条
+        maxChars: 3500
+        # 长连接走代理时填，如 http://127.0.0.1:7897（需要 https-proxy-agent）
+        proxy: ''
+        # 是否立刻启动长连接；关掉可先只验证凭据
+        enabled: true
+        # chat→session 映射落盘位置；留空用 ~/.dsh/storages/feishu-bridge/<botName>/chats.json
+        stateFile: ''
+        # 排障：非空时把状态快照写到这个文件
+        statusFile: ''
+        # 开发用：填了就不连飞书，启动后直接跑这一条 prompt
+        devPrompt: ''
+        devOut: ''
+        # 开发用：打开 POST /feishu/api/dev-message（生产保持 false）
+        devHttp: false

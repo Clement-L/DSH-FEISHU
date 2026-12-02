@@ -1,20 +1,11 @@
 # 依赖
 node_modules/
 
-# 本机私有配置（里面有飞书 App Secret、白名单）
-.env
-.env.*
-!.env.example
-bots/*/.env
-!bots/*/.env.example
+# 插件开发期产物（statusFile、devOut、临时探针）
+.dev/
 
-# 运行时数据：会话映射、日志、单实例锁
-state/
+# 日志
 *.log
 
-# 本机笔记
-LOCAL-NOTES.md
-
 # 本机临时脚本
-send-shots.mjs
-
+*.local.mjs
