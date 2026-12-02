@@ -43,11 +43,6 @@
         progressIntervalMs: 8000
         # 单条消息上限，超过自动分条
         maxChars: 3500
-        # 连续多少轮后自动换新会话（丢掉全部上下文）；0 = 关闭
-        maxTurns: 0
-        # 上一次请求的 inputTokens 超过多少就换新会话；0 = 关闭
-        # 经验值：deepseek 128k 窗口建议 60000~80000，留出工具结果的余量
-        maxContextTokens: 0
         # 长连接走代理时填，如 http://127.0.0.1:7897（需要 https-proxy-agent）
         proxy: ''
         # 是否立刻启动长连接；关掉可先只验证凭据

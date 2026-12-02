@@ -87,40 +87,6 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
     return rec
   }
 
-  /**
-   * 上下文止损：轮数或上一次请求的 inputTokens 超过上限，就把这条会话丢掉重开。
-   * 用户明确说过"不介意清空重开"，所以这里是硬重置，不做摘要压缩。
-   *
-   * @param {string} chatId
-   * @param {object} rec
-   * @returns {Promise<boolean>} 是否发生了重置
-   */
-  const rotateIfNeeded = async (chatId, rec) => {
-    const turnLimit = Number(cfg.maxTurns) > 0 ? Number(cfg.maxTurns) : 0
-    const tokenLimit = Number(cfg.maxContextTokens) > 0 ? Number(cfg.maxContextTokens) : 0
-    let reason = ''
-    if (turnLimit && (rec.turns ?? 0) >= turnLimit) reason = `已连续 ${rec.turns} 轮`
-    else if (tokenLimit && (rec.lastInputTokens ?? 0) >= tokenLimit) reason = `上一次请求约 ${rec.lastInputTokens} tokens`
-    if (!reason) return false
-
-    const old = rec.agent
-    rec.agent = undefined
-    delete rec.sessionId
-    rec.turns = 0
-    rec.lastInputTokens = 0
-    persist()
-    if (old) {
-      try {
-        await old.dispose()
-      } catch (error) {
-        log('warn', `重置时释放旧 agent 失败：${String(error?.message || error)}`)
-      }
-    }
-    log('info', `上下文重置 chat=${chatId} 原因=${reason}`)
-    await sendText(channel, chatId, `🔄 上下文已重置（${reason}），这条消息会开一段新会话。`)
-    return true
-  }
-
   /** 每个 chat 一条串行队列：同一会话不能并发跑两轮。 */
   const enqueue = (chatId, task) => {
     const prev = queues.get(chatId) ?? Promise.resolve()
@@ -150,6 +116,8 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
         const old = rec.agent
         rec.agent = undefined
         delete rec.sessionId
+        rec.turns = 0
+        rec.lastInputTokens = 0
         persist()
         if (old) {
           try {
@@ -163,14 +131,6 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
       }
       case '/status': {
         const busy = runners.has(chatId) ? '有任务在跑或排队' : '空闲'
-        const turnLimit = Number(cfg.maxTurns) > 0 ? Number(cfg.maxTurns) : 0
-        const tokenLimit = Number(cfg.maxContextTokens) > 0 ? Number(cfg.maxContextTokens) : 0
-        const limit =
-          turnLimit || tokenLimit
-            ? `上限：${[turnLimit ? `${turnLimit} 轮` : '', tokenLimit ? `${tokenLimit} tokens` : '']
-                .filter(Boolean)
-                .join(' / ')}（超了自动换新会话）`
-            : '上限：未设置（不会自动重置，可用 /new 手动清空）'
         await sendText(
           channel,
           chatId,
@@ -180,8 +140,7 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
             `沙箱：${cfg.permissionMode}`,
             `状态：${busy}`,
             `模型：${state?.model ?? '（宿主默认）'}`,
-            `已跑：${rec.turns ?? 0} 轮 · 上次请求约 ${rec.lastInputTokens ?? 0} tokens`,
-            limit,
+            `已跑：${rec.turns ?? 0} 轮 · 上次请求约 ${rec.lastInputTokens ?? 0} tokens（想清空就发 /new）`,
           ].join('\n'),
           { replyTo: message.messageId },
         )
@@ -201,6 +160,8 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
         rec.agent = undefined
         rec.cwd = target
         delete rec.sessionId
+        rec.turns = 0
+        rec.lastInputTokens = 0
         persist()
         if (old) {
           try {
@@ -234,12 +195,6 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
     runners.set(chatId, controller)
     const startedAt = Date.now()
 
-    // 先看要不要止损：轮数/上下文超限就直接丢掉旧会话，这条消息开新的。
-    try {
-      await rotateIfNeeded(chatId, rec)
-    } catch (error) {
-      log('warn', `检查上下文上限失败：${String(error?.message || error)}`)
-    }
 
     /** @type {string|undefined} */
     let ackMessageId

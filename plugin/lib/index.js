@@ -52,10 +52,6 @@ const DEFAULTS = {
   ackDelayMs: 2500,
   progressIntervalMs: 8000,
   maxChars: 3500,
-  /** 连续多少轮后自动换新会话；0 = 关闭 */
-  maxTurns: 0,
-  /** 上一次请求的 inputTokens 超过多少就换新会话；0 = 关闭 */
-  maxContextTokens: 0,
   proxy: '',
   enabled: true,
   statusFile: '',
@@ -133,8 +129,6 @@ export function normalizeConfig(raw, warn) {
     ackDelayMs: positiveNumber(pick('ackDelayMs'), DEFAULTS.ackDelayMs),
     progressIntervalMs: Number(pick('progressIntervalMs')) >= 0 ? Number(pick('progressIntervalMs')) : DEFAULTS.progressIntervalMs,
     maxChars: positiveNumber(pick('maxChars'), DEFAULTS.maxChars),
-    maxTurns: Number(pick('maxTurns')) > 0 ? Number(pick('maxTurns')) : 0,
-    maxContextTokens: Number(pick('maxContextTokens')) > 0 ? Number(pick('maxContextTokens')) : 0,
     proxy: String(pick('proxy') || '').trim(),
     enabled: pick('enabled') !== false,
     statusFile: statusFile || path.join(perBotDir, 'status.json'),

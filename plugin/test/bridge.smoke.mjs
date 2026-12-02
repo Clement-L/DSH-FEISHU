@@ -34,7 +34,13 @@ function fakeAgent(reply = '好了。') {
         push({ type: 'turn/start', data: { turn: 1 } })
         push({ type: 'step/start', data: { turn: 1, step: 1 } })
         push({ type: 'tool/call', data: { callId: 'c1', name: 'pwsh', arguments: '{"command":"echo hi"}' } })
-        push({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text: reply }] } } })
+        push({
+          type: 'assistant/message',
+          data: {
+            message: { content: [{ type: 'text', text: reply }] },
+            usage: { inputTokens: 1234, outputTokens: 12 },
+          },
+        })
         push({ type: 'step/end', data: { turn: 1, step: 1 } })
         push({ type: 'turn/end', data: { reason: { kind: 'completed' } } })
       }, 5)
@@ -77,8 +83,9 @@ function fakeContext(agentFactory) {
         }
       }
       if (name === 'sessions') return { flush: async () => {} }
-      if (name === 'permissionPresets') return { set() {} }
-      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) }
+      if (name === 'permissionPresets') return { set() {}, current: () => null }
+      if (name === 'agentDefaultModel')
+        return { currentSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) }
       return undefined
     },
   }
@@ -140,15 +147,21 @@ assert.ok(bodies.some((body) => body.includes('✅ 完成')), '状态条没有�
 assert.ok(bodies.some((body) => body.includes('⏳')), '应该有「收到」或「干活中」')
 assert.ok(!channel.log.some((entry) => entry.kind === 'text' && entry.body.includes('undefined')), '不能把 undefined 发出去')
 
-// 会话映射落盘了
+// 会话映射落盘了，并且记了轮数与上下文体积（/status 会读）
 const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
 assert.ok(persisted.chats.oc_test.sessionId, 'chat→session 映射没有落盘')
+assert.equal(persisted.chats.oc_test.turns, 1, '应当记一轮')
+assert.equal(persisted.chats.oc_test.lastInputTokens, 1234, '应当记下上次请求的 inputTokens')
 
-// /status 能报出会话
+// /status 能报出会话、轮数与 tokens
 channel.log.length = 0
 bridge.onMessage({ chatId: 'oc_test', senderId: 'ou_me', chatType: 'p2p', messageId: 'msg2', content: '/status' })
 await bridge.waitIdle()
-assert.ok(channel.log.some((entry) => entry.body.includes(persisted.chats.oc_test.sessionId)), '/status 没有报出 session')
+const statusText = channel.log.map((entry) => entry.body).join('\n')
+assert.ok(statusText.includes(persisted.chats.oc_test.sessionId), '/status 没有报出 session')
+assert.ok(statusText.includes('1 轮'), '/status 没有报出轮数')
+assert.ok(statusText.includes('1234 tokens'), '/status 没有报出上下文体积')
+assert.ok(statusText.includes('/new'), '/status 应该提示手动清空的方式')
 
 // /new 会清掉会话映射
 channel.log.length = 0
@@ -157,46 +170,22 @@ await bridge.waitIdle()
 const afterNew = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
 assert.equal(afterNew.chats.oc_test.sessionId, null, '/new 之后 sessionId 应被清掉')
 
-await bridge.close()
-
-// ── 上下文止损：轮数到上限就丢掉旧会话重开 ──
-{
-  const rotateFile = path.join(path.dirname(stateFile), 'rotate', 'chats.json')
-  const fake2 = fakeAgent('收到。')
-  const ctx2 = fakeContext(() => fake2)
-  ctx2.bindAgent(fake2)
-  const channel2 = fakeChannel()
-  const bridge2 = createBridge({
-    ctx: ctx2,
-    cfg: { ...cfg, maxTurns: 2, stateFile: rotateFile },
-    channel: channel2,
-    log: () => {},
-    state: {},
-  })
-
-  const send = async (id, text) => {
-    channel2.log.length = 0
-    bridge2.onMessage({ chatId: 'oc_rot', senderId: 'ou_me', chatType: 'p2p', messageId: id, content: text })
-    await bridge2.waitIdle()
-    return channel2.log.map((entry) => entry.body).join('\n')
-  }
-
-  await send('m1', '第一轮')
-  await send('m2', '第二轮')
-  const before = JSON.parse(fs.readFileSync(rotateFile, 'utf8')).chats.oc_rot
-  assert.equal(before.turns, 2, '应当累计了两轮')
-
-  const third = await send('m3', '第三轮')
-  assert.ok(third.includes('上下文已重置'), `第三轮应当重置会话，实际：${third.slice(0, 120)}`)
-  assert.ok(third.includes('收到。'), '重置后这条消息仍要正常跑')
-
-  const after = JSON.parse(fs.readFileSync(rotateFile, 'utf8')).chats.oc_rot
-  assert.notEqual(after.sessionId, before.sessionId, '重置后应当是新 session')
-  assert.equal(after.turns, 1, '重置后轮数重新计数')
-
-  await bridge2.close()
+// 关键：没有任何自动重置，跑多少轮 session 都不变
+let sessionBefore = null
+for (let i = 0; i < 5; i++) {
+  channel.log.length = 0
+  bridge.onMessage({ chatId: 'oc_test', senderId: 'ou_me', chatType: 'p2p', messageId: `loop${i}`, content: `第 ${i} 轮` })
+  await bridge.waitIdle()
+  const current = JSON.parse(fs.readFileSync(stateFile, 'utf8')).chats.oc_test.sessionId
+  if (i === 0) sessionBefore = current
+  else assert.equal(current, sessionBefore, '不应自动换会话')
 }
+const afterLoop = JSON.parse(fs.readFileSync(stateFile, 'utf8')).chats.oc_test
+assert.ok(sessionBefore, '第一轮应当建出会话')
+assert.equal(afterLoop.sessionId, sessionBefore, '不应自动换会话')
+assert.equal(afterLoop.turns, 5, '轮数应当累计（只做统计，不影响会话）')
 
+await bridge.close()
 fs.rmSync(path.dirname(stateFile), { recursive: true, force: true })
 
 console.log('feishu bridge smoke: ok')
