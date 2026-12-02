@@ -89,12 +89,18 @@ export function projectSessionEvent(session, emit) {
       case 'step/start':
         emit({ type: 'status', phase: 'step_start', turn: event.data?.turn, step: event.data?.step })
         return
-      case 'assistant/message':
+      case 'assistant/message': {
         for (const block of event.data?.message?.content ?? []) {
           if (block.type === 'text') emit({ type: 'text', text: block.text })
           else if (block.type === 'reasoning') emit({ type: 'thinking', text: block.text })
         }
+        // 顺带把用量带出去：桥用 inputTokens 判断上下文是不是该重置了。
+        const usage = event.data?.usage ?? event.data?.message?.usage
+        if (usage && typeof usage.inputTokens === 'number') {
+          emit({ type: 'usage', inputTokens: usage.inputTokens, outputTokens: usage.outputTokens })
+        }
         return
+      }
       case 'step/end':
         emit({ type: 'status', phase: 'step_end', turn: event.data?.turn, step: event.data?.step })
         return

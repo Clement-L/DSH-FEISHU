@@ -115,6 +115,11 @@
       <div><label>单条上限（字符）</label><input id="maxChars" type="number" min="200" step="100"></div>
       <div><label>代理</label><input id="proxy" type="text" placeholder="http://127.0.0.1:7897"></div>
     </div>
+    <div class="row">
+      <div><label>连续多少轮后重置会话（0 = 关闭）</label><input id="maxTurns" type="number" min="0" step="1"></div>
+      <div><label>上下文超过多少 tokens 后重置（0 = 关闭）</label><input id="maxContextTokens" type="number" min="0" step="1000"></div>
+    </div>
+    <div class="dim" style="font-size:12px;margin-top:4px">重置 = 丢掉这条会话的全部上下文，下一条消息从零开始（用户不介意重开时最稳的办法）。</div>
     <label><input id="enabled" type="checkbox" style="width:auto;margin-right:6px">启用长连接</label>
     <div class="actions">
       <button class="primary" id="save">保存并重载</button>
@@ -195,6 +200,8 @@ function fillForm(bot) {
   $('ackDelayMs').value = c.ackDelayMs ?? 2500
   $('progressIntervalMs').value = c.progressIntervalMs ?? 8000
   $('maxChars').value = c.maxChars ?? 3500
+  $('maxTurns').value = c.maxTurns ?? 0
+  $('maxContextTokens').value = c.maxContextTokens ?? 0
   $('proxy').value = c.proxy || ''
   $('enabled').checked = c.enabled !== false
 }
@@ -243,6 +250,8 @@ function formValues() {
     ackDelayMs: Number($('ackDelayMs').value),
     progressIntervalMs: Number($('progressIntervalMs').value),
     maxChars: Number($('maxChars').value),
+    maxTurns: Number($('maxTurns').value),
+    maxContextTokens: Number($('maxContextTokens').value),
     proxy: $('proxy').value.trim(),
     enabled: $('enabled').checked,
   }

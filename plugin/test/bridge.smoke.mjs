@@ -158,6 +158,45 @@ const afterNew = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
 assert.equal(afterNew.chats.oc_test.sessionId, null, '/new 之后 sessionId 应被清掉')
 
 await bridge.close()
+
+// ── 上下文止损：轮数到上限就丢掉旧会话重开 ──
+{
+  const rotateFile = path.join(path.dirname(stateFile), 'rotate', 'chats.json')
+  const fake2 = fakeAgent('收到。')
+  const ctx2 = fakeContext(() => fake2)
+  ctx2.bindAgent(fake2)
+  const channel2 = fakeChannel()
+  const bridge2 = createBridge({
+    ctx: ctx2,
+    cfg: { ...cfg, maxTurns: 2, stateFile: rotateFile },
+    channel: channel2,
+    log: () => {},
+    state: {},
+  })
+
+  const send = async (id, text) => {
+    channel2.log.length = 0
+    bridge2.onMessage({ chatId: 'oc_rot', senderId: 'ou_me', chatType: 'p2p', messageId: id, content: text })
+    await bridge2.waitIdle()
+    return channel2.log.map((entry) => entry.body).join('\n')
+  }
+
+  await send('m1', '第一轮')
+  await send('m2', '第二轮')
+  const before = JSON.parse(fs.readFileSync(rotateFile, 'utf8')).chats.oc_rot
+  assert.equal(before.turns, 2, '应当累计了两轮')
+
+  const third = await send('m3', '第三轮')
+  assert.ok(third.includes('上下文已重置'), `第三轮应当重置会话，实际：${third.slice(0, 120)}`)
+  assert.ok(third.includes('收到。'), '重置后这条消息仍要正常跑')
+
+  const after = JSON.parse(fs.readFileSync(rotateFile, 'utf8')).chats.oc_rot
+  assert.notEqual(after.sessionId, before.sessionId, '重置后应当是新 session')
+  assert.equal(after.turns, 1, '重置后轮数重新计数')
+
+  await bridge2.close()
+}
+
 fs.rmSync(path.dirname(stateFile), { recursive: true, force: true })
 
 console.log('feishu bridge smoke: ok')

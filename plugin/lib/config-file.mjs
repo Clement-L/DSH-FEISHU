@@ -39,6 +39,8 @@ const KEY_ORDER = [
   'ackDelayMs',
   'progressIntervalMs',
   'maxChars',
+  'maxTurns',
+  'maxContextTokens',
   'proxy',
   'enabled',
   'stateFile',
