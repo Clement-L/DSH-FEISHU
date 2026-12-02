@@ -52,6 +52,8 @@ const DEFAULTS = {
   ackDelayMs: 2500,
   progressIntervalMs: 8000,
   maxChars: 3500,
+  /** agent 提问后等用户回复多久（毫秒），超时按「跳过」继续 */
+  questionTimeoutMs: 300_000,
   proxy: '',
   enabled: true,
   statusFile: '',
@@ -129,6 +131,7 @@ export function normalizeConfig(raw, warn) {
     ackDelayMs: positiveNumber(pick('ackDelayMs'), DEFAULTS.ackDelayMs),
     progressIntervalMs: Number(pick('progressIntervalMs')) >= 0 ? Number(pick('progressIntervalMs')) : DEFAULTS.progressIntervalMs,
     maxChars: positiveNumber(pick('maxChars'), DEFAULTS.maxChars),
+    questionTimeoutMs: positiveNumber(pick('questionTimeoutMs'), DEFAULTS.questionTimeoutMs),
     proxy: String(pick('proxy') || '').trim(),
     enabled: pick('enabled') !== false,
     statusFile: statusFile || path.join(perBotDir, 'status.json'),

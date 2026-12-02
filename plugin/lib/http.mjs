@@ -101,6 +101,7 @@ function normalizePatch(body, current) {
     ackDelayMs: num(body.ackDelayMs, 2500),
     progressIntervalMs: num(body.progressIntervalMs, 8000),
     maxChars: num(body.maxChars, 3500),
+    questionTimeoutMs: num(body.questionTimeoutMs, 300000),
     proxy: String(body.proxy ?? '').trim(),
     enabled: body.enabled !== false,
   }

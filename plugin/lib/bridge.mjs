@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ensureAgent, runTurn } from './agent.mjs'
 import { contentOf, describeTool, sendMarkdown, sendText } from './feishu.mjs'
+import { createQuestionDesk } from './questions.mjs'
 
 const HELP = [
   '我在，直接发消息就行。消息会交给这台电脑上的 DSH 干活，结果回这里。',
@@ -55,6 +56,13 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
   const chats = new Map(Object.entries(persisted.chats ?? {}))
   const queues = new Map()
   const runners = new Map()
+
+  // agent 提问 → 发飞书 → 等回复；没回就在超时后按"跳过"放行，绝不让一轮卡死
+  const desk = createQuestionDesk({
+    timeoutMs: Number(cfg.questionTimeoutMs) > 0 ? Number(cfg.questionTimeoutMs) : 300000,
+    send: (chatId, text) => sendMarkdown(channel, chatId, text, { maxChars: cfg.maxChars }),
+    log,
+  })
 
   const persist = () => {
     const out = {}
@@ -219,6 +227,12 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
           sessionId: rec.sessionId,
           cwd: rec.cwd,
           permissionMode: cfg.permissionMode,
+          // 在 agent 自己的作用域里接管提问：飞书没有可点的 UI，不接管就会一直等下去。
+          extraSetup: (agentCtx) => {
+            agentCtx.on('user-questions/request', (request) => desk.ask(chatId, request, request?.signal), {
+              prepend: true,
+            })
+          },
         })
         rec.agent = created.agent
         rec.sessionId = created.sessionId
@@ -316,6 +330,11 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
     onMessage(message) {
       const text = contentOf(message)
       if (!text) return
+      // 有待答的提问：这条消息就是答案，不进队列（否则会排在卡住的那一轮后面）
+      if (desk.answer(message.chatId, text)) {
+        log('info', `已把回复当作提问的答案 chat=${message.chatId}`)
+        return
+      }
       log('info', `in chat=${message.chatId} from=${message.senderId} type=${message.chatType} len=${text.length}`)
       void enqueue(message.chatId, async () => {
         try {
@@ -326,6 +345,16 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
         }
       })
     },
+    /** 这条 session 属于哪个飞书会话（不认识就返回 undefined）。 */
+    chatForSession(sessionId) {
+      if (!sessionId) return undefined
+      for (const [chatId, rec] of chats) if (rec.sessionId === sessionId) return chatId
+      return undefined
+    },
+    /** 接管一条 agent 提问：发到飞书并等回复。 */
+    askUser(chatId, request, signal) {
+      return desk.ask(chatId, request, signal)
+    },
     /** 等所有 chat 的队列跑空（自测/优雅退出用）。 */
     async waitIdle() {
       while (queues.size) {
@@ -334,6 +363,9 @@ export function createBridge({ ctx, cfg, channel, log, state }) {
     },
     /** 插件卸载：停掉在跑的轮次、释放 agent。 */
     async close() {
+      try {
+        desk.close()
+      } catch {}
       for (const controller of runners.values()) {
         try {
           controller.abort()

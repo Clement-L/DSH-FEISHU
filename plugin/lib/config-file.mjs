@@ -39,6 +39,7 @@ const KEY_ORDER = [
   'ackDelayMs',
   'progressIntervalMs',
   'maxChars',
+  'questionTimeoutMs',
   'proxy',
   'enabled',
   'stateFile',

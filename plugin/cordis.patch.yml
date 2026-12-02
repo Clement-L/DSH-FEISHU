@@ -43,6 +43,8 @@
         progressIntervalMs: 8000
         # 单条消息上限，超过自动分条
         maxChars: 3500
+        # agent 提问（选择/确认）后等你在飞书回复多久；超时按「跳过」继续，避免卡死
+        questionTimeoutMs: 300000
         # 长连接走代理时填，如 http://127.0.0.1:7897（需要 https-proxy-agent）
         proxy: ''
         # 是否立刻启动长连接；关掉可先只验证凭据

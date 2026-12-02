@@ -268,11 +268,21 @@ async function resolvePresetSetup(ctx) {
  * @param {string} [options.permissionMode] - 这个会话的权限预设
  * @returns {Promise<{ agent: object, sessionId: string }>}
  */
-export async function ensureAgent({ ctx, sessionId, cwd, permissionMode }) {
+export async function ensureAgent({ ctx, sessionId, cwd, permissionMode, extraSetup }) {
   const agents = ctx.get('agents')
   const permissionPresets = await waitForService(ctx, 'permissionPresets')
   const defaultModel = ctx.get('agentDefaultModel')
-  const { agentPreset, setup } = await resolvePresetSetup(ctx)
+  const { agentPreset, setup: presetSetup } = await resolvePresetSetup(ctx)
+
+  // 把「挂 preset」和调用方给的额外 setup 合成一个：
+  // extraSetup 用来在 agent 自己的作用域里注册 user-questions 监听（飞书接管提问）。
+  const setup =
+    presetSetup || extraSetup
+      ? async (agentCtx, agent) => {
+          if (presetSetup) await presetSetup(agentCtx, agent)
+          if (extraSetup) await extraSetup(agentCtx, agent)
+        }
+      : undefined
   const presetFields = {
     ...(agentPreset ? { agentPreset } : {}),
     ...(setup ? { setup } : {}),

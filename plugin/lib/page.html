@@ -115,6 +115,10 @@
       <div><label>单条上限（字符）</label><input id="maxChars" type="number" min="200" step="100"></div>
       <div><label>代理</label><input id="proxy" type="text" placeholder="http://127.0.0.1:7897"></div>
     </div>
+    <div class="row">
+      <div><label>提问等待时长（毫秒，超时按「跳过」继续）</label><input id="questionTimeoutMs" type="number" min="10000" step="10000"></div>
+      <div></div>
+    </div>
     <label><input id="enabled" type="checkbox" style="width:auto;margin-right:6px">启用长连接</label>
     <div class="actions">
       <button class="primary" id="save">保存并重载</button>
@@ -195,6 +199,7 @@ function fillForm(bot) {
   $('ackDelayMs').value = c.ackDelayMs ?? 2500
   $('progressIntervalMs').value = c.progressIntervalMs ?? 8000
   $('maxChars').value = c.maxChars ?? 3500
+  $('questionTimeoutMs').value = c.questionTimeoutMs ?? 300000
   $('proxy').value = c.proxy || ''
   $('enabled').checked = c.enabled !== false
 }
@@ -243,6 +248,7 @@ function formValues() {
     ackDelayMs: Number($('ackDelayMs').value),
     progressIntervalMs: Number($('progressIntervalMs').value),
     maxChars: Number($('maxChars').value),
+    questionTimeoutMs: Number($('questionTimeoutMs').value),
     proxy: $('proxy').value.trim(),
     enabled: $('enabled').checked,
   }

@@ -201,6 +201,32 @@ curl.exe -X POST http://127.0.0.1:55038/feishu/api/dev-message `
 想回到"超阈值自动换会话"也很容易：把 `rotateIfNeeded()` 加回 `bridge.mjs` 的 `handlePrompt`
 开头（历史提交 `40c543c` 里就是那版实现），再给两个配置项 `maxTurns` / `maxContextTokens` 即可。
 
+## agent 提问（选项/确认）
+
+agent 调用 `ask_user_question`（或任何 `ctx.userQuestions.ask()`）时会等一个人回答。
+桌面端有 UI 可点，**飞书里没有**——不接管的话这一轮就会一直挂着，直到超时。
+
+插件在 agent 自己的作用域里挂了一个 `user-questions/request` 监听（`lib/questions.mjs`）：
+
+1. 把提问格式化后发到飞书：
+   ```
+   🤔 需要你确认
+   1. 【选择方案】方案 A 还是方案 B？
+      - 方案 A — 采用方案 A 执行。
+      - 方案 B — 采用方案 B 执行。
+   直接回复序号或选项文字；发 /skip 跳过。
+   _5 分钟内没有回复，就按「跳过」继续，不会卡住。_
+   ```
+2. **你的下一条消息就是答案**：`A` / `1` / `方案 A` 都认，任意文字会作为自定义答复；
+   `/skip` 显式跳过。这条消息不会进队列（否则会排在卡住的那一轮后面）。
+3. `questionTimeoutMs`（默认 5 分钟）内没回，就按「跳过」放行，并在飞书里说明。
+
+同时修复了另一类卡死：之前的提问没有人接管时，任务只能等到整轮超时（`turnTimeoutMs`）。
+现在最坏情况是等 `questionTimeoutMs`。
+
+> 注：`ask_user_question` 这个工具在 `dsh-base` 里默认**不挂**，桌面端由 agent preset 提供。
+> 如果你想让 Feishu 机器人也能主动提问，需要在 profile patch 里加一行
+> `- insert: [{ id: tool-ask-user, name: '@deepseek-ai/dsh-tool-ask-user' }]`。
 
 ## 验收记录（2026-12-02）
 
@@ -214,6 +240,7 @@ curl.exe -X POST http://127.0.0.1:55038/feishu/api/dev-message `
 | 回复回飞书 | 同一轮把 8 个字的正文发进该 chat，无 `lastError` |
 | 上下文连续 | 第二轮复用了同一个 session（`agent 就绪 … session=session-90d91f3c…`），没有新建 |
 | **真跑命令** | `preset=standard perm=danger-full-access`，`done … steps=1 chars=33`，回复正文是 `2026-12-02T11:52:18.4184457+08:00`（`Get-Date -Format o` 的原文） |
+| **提问接管** | 隔离 profile 里挂上 `tool-ask-user` 后跑一轮：agent 调用 `ask_user_question` → 飞书侧收到「🤔 需要你确认 … 方案 A/B」→ `questionTimeoutMs` 到点发「⌛ 没等到回复，先按「跳过」继续。」→ 工具返回 `selected: []` → **这一轮照常结束，没有卡住** |
 
 ### 两个必须知道的集成点
 
